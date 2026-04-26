@@ -1,0 +1,33 @@
+# Backtest configuration for TTF CTA framework
+
+data:
+  # Path to raw / processed price data.
+  raw_path: data/raw/ttf_settlements.csv
+  processed_path: data/processed/ttf_continuous.parquet
+  # Number of business days before contract expiry to roll the front month.
+  roll_days_before_expiry: 2
+  # Continuous series construction method: 'panama' (back-adjusted) or 'ratio'.
+  roll_method: panama
+
+signal:
+  # 'momentum' -> TimeSeriesMomentum, 'ewmac' -> EWMACrossover.
+  type: momentum
+  momentum:
+    lookback_days: 252
+  ewmac:
+    fast: 32
+    slow: 128
+
+portfolio:
+  target_vol: 0.15      # annualized volatility target
+  vol_lookback: 60      # business days of returns used to estimate vol
+  max_leverage: 3.0     # cap on |position| (in target-vol units)
+
+costs:
+  # Round-trip transaction cost charged on the absolute position change, in bps.
+  bps_per_trade: 5.0
+
+backtest:
+  trading_days_per_year: 252
+  start_date: null      # e.g. "2020-01-01"
+  end_date: null

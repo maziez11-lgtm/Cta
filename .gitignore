@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+env/
+
+# Tests / tooling caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Data (raw is gitignored; processed parquet kept out by default too)
+data/raw/
+data/processed/*.parquet
+data/processed/*.csv
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+
+# uv / poetry lock artifacts that aren't needed in source tree
+uv.lock
