@@ -9,14 +9,28 @@ data:
   # Continuous series construction method: 'panama' (back-adjusted) or 'ratio'.
   roll_method: panama
 
+instruments:
+  dax:
+    name: "DAX 40"
+    symbol: "^GDAXI"
+    currency: EUR
+    default_leverage: 10
+
 signal:
-  # 'momentum' -> TimeSeriesMomentum, 'ewmac' -> EWMACrossover.
+  # 'momentum' -> TimeSeriesMomentum, 'ewmac' -> EWMACrossover, 'dow_theory' -> DowTheoryTrend.
   type: momentum
   momentum:
     lookback_days: 252
   ewmac:
     fast: 32
     slow: 128
+  dow_theory:
+    ema_fast: 50
+    ema_slow: 200
+    slope_lookback: 20
+    swing_order: 5
+    volume_ma_window: 20
+    volume_multiplier: 1.0
 
 portfolio:
   target_vol: 0.15      # annualized volatility target

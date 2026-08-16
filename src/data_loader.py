@@ -151,6 +151,127 @@ def build_continuous(
 
 
 # ---------------------------------------------------------------------------
+# DAX (equity index) OHLCV
+# ---------------------------------------------------------------------------
+
+DAX_OHLCV_COLUMNS = ["open", "high", "low", "close", "volume"]
+
+
+def fetch_dax_yahoo(
+    period: str = "5y",
+    interval: str = "1d",
+    symbol: str = "^GDAXI",
+) -> pd.DataFrame:
+    """Fetch DAX OHLCV data from Yahoo Finance via `yfinance`.
+
+    Returns a DataFrame indexed by date with lowercase columns
+    `open, high, low, close, volume`. Raises `RuntimeError` if the download
+    comes back empty, or if the volume column is missing or all-zero/NaN —
+    Dow Theory's volume-confirmation logic needs usable volume, so a
+    silent fallback to unreliable data would be worse than failing loudly.
+    """
+    try:
+        import yfinance as yf
+    except ImportError as exc:
+        raise RuntimeError(
+            "yfinance is required for fetch_dax_yahoo(); install it with " "`pip install yfinance`."
+        ) from exc
+
+    raw = yf.download(symbol, period=period, interval=interval, progress=False)
+    if raw is None or raw.empty:
+        raise RuntimeError(
+            f"Yahoo Finance returned no data for {symbol!r}. This can mean the "
+            "symbol is wrong, or that this environment has no network access "
+            "to query1.finance.yahoo.com (check outbound network policy)."
+        )
+
+    if isinstance(raw.columns, pd.MultiIndex):
+        raw.columns = raw.columns.get_level_values(0)
+    raw.columns = [str(c).lower() for c in raw.columns]
+
+    missing = [c for c in DAX_OHLCV_COLUMNS if c not in raw.columns]
+    if missing:
+        raise RuntimeError(f"Yahoo Finance response is missing columns: {missing}")
+
+    df = raw[DAX_OHLCV_COLUMNS].astype(float)
+    df.index = pd.to_datetime(df.index).tz_localize(None)
+    df.index.name = "date"
+
+    if df["volume"].isna().all() or (df["volume"] == 0).all():
+        raise RuntimeError(
+            f"Yahoo Finance volume for {symbol!r} is missing or all-zero; "
+            "volume-confirmation logic cannot run on this data."
+        )
+
+    return df.sort_index()
+
+
+def generate_synthetic_dax_ohlcv(
+    years: int = 5,
+    start: str = "2019-01-01",
+    seed: int = 42,
+    base_price: float = 13000.0,
+    annual_vol: float = 0.19,
+    annual_drift: float = 0.06,
+) -> pd.DataFrame:
+    """Generate plausible synthetic DAX-like daily OHLCV data.
+
+    Used when live Yahoo Finance data isn't reachable (e.g. a sandboxed
+    environment with restricted outbound network access). The close series
+    follows a GBM with a slow-moving trend regime (so Dow Theory swing
+    structure has something to key off), and volume is drawn to be
+    elevated around larger daily moves so volume-confirmation logic has
+    real signal to test against.
+
+    Returns a DataFrame indexed by business day with columns
+    `open, high, low, close, volume`.
+    """
+    rng = np.random.default_rng(seed)
+    end = pd.Timestamp(start) + pd.DateOffset(years=years) - pd.Timedelta(days=1)
+    idx = pd.bdate_range(start=start, end=end)
+    n = len(idx)
+
+    daily_vol = annual_vol / np.sqrt(252)
+    daily_drift = annual_drift / 252
+
+    # Slow-moving trend regime in {-1, 0, +1}, changes roughly every ~9 months.
+    regime = np.zeros(n)
+    t = 0
+    while t < n:
+        run = rng.integers(120, 220)
+        regime[t : t + run] = rng.choice([-1.0, 0.0, 1.0], p=[0.35, 0.2, 0.45])
+        t += run
+
+    shocks = rng.normal(0, 1, size=n) * daily_vol
+    log_returns = daily_drift + regime * daily_vol * 0.35 + shocks
+    close = base_price * np.exp(np.cumsum(log_returns))
+
+    intraday_range = np.abs(rng.normal(0, daily_vol * 0.6, size=n)) * close
+    high = close + intraday_range * rng.uniform(0.3, 1.0, size=n)
+    low = close - intraday_range * rng.uniform(0.3, 1.0, size=n)
+    open_ = low + (high - low) * rng.uniform(0.0, 1.0, size=n)
+    low = np.minimum.reduce([low, open_, close])
+    high = np.maximum.reduce([high, open_, close])
+
+    base_volume = 60_000_000.0
+    move_size = np.abs(log_returns)
+    volume = base_volume * (1.0 + 6.0 * move_size) * rng.lognormal(mean=0.0, sigma=0.25, size=n)
+
+    df = pd.DataFrame(
+        {
+            "open": open_,
+            "high": high,
+            "low": low,
+            "close": close,
+            "volume": volume,
+        },
+        index=idx,
+    )
+    df.index.name = "date"
+    return df.round(4)
+
+
+# ---------------------------------------------------------------------------
 # Synthetic data for development
 # ---------------------------------------------------------------------------
 
